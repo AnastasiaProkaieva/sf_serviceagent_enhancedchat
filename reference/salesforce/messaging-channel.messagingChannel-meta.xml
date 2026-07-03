@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Reference implementation — MessagingChannel.
+  Save as force-app/main/default/messagingChannels/<MESSAGING_CHANNEL_API_NAME>.messagingChannel-meta.xml
+  See ../../01-salesforce-setup.md (step 3) and ../../00-overview.md for the placeholder legend.
+
+  NOTE: authMode / messagingAuthorizations / verifiedUserJwtExpirationTime are
+  what make User Verification (SSO) work. If you configure these via Setup UI
+  instead of hand-editing this file, re-retrieve the metadata afterwards
+  (`sf project retrieve start`) so source stays in sync with the org — see the
+  "known gaps" note in ../../01-salesforce-setup.md.
+-->
+<MessagingChannel xmlns="http://soap.sforce.com/2006/04/metadata">
+    <automatedResponses>
+        <autoResponseContentType>TextResponse</autoResponseContentType>
+        <language>en_US</language>
+        <response>You&apos;ve opted out of receiving messages from us, so we won&apos;t contact you again.</response>
+        <type>OptOutConfirmation</type>
+    </automatedResponses>
+    <automatedResponses>
+        <autoResponseContentType>TextResponse</autoResponseContentType>
+        <language>en_US</language>
+        <response>Text STOP to opt out of further messages.</response>
+        <type>HelpResponse</type>
+    </automatedResponses>
+    <authMode>Auth</authMode>
+    <masterLabel><Messaging Channel display label></masterLabel>
+    <messagingAuthorizations>
+        <authorizationType>PublicKeyCertificateSet</authorizationType>
+        <publicKeyCertificateSetName><KEYSET_API_NAME></publicKeyCertificateSetName>
+    </messagingAuthorizations>
+    <messagingChannelType>EmbeddedMessaging</messagingChannelType>
+    <messagingKeywords>
+        <keyword>cancel</keyword>
+        <keyword>end</keyword>
+        <keyword>quit</keyword>
+        <keyword>stop</keyword>
+        <keyword>stopall</keyword>
+        <keyword>unsubscribe</keyword>
+        <keywordType>OptOut</keywordType>
+        <language>en_US</language>
+    </messagingKeywords>
+    <messagingKeywords>
+        <keyword>help</keyword>
+        <keywordType>Help</keywordType>
+        <language>en_US</language>
+    </messagingKeywords>
+    <sessionHandlerAsa><AGENT_API_NAME></sessionHandlerAsa>
+    <sessionHandlerQueue><FALLBACK_QUEUE_NAME></sessionHandlerQueue>
+    <sessionHandlerType>AgentforceServiceAgent</sessionHandlerType>
+    <verifiedUserJwtExpirationTime>60</verifiedUserJwtExpirationTime>
+</MessagingChannel>

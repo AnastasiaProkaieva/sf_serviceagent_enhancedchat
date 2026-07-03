@@ -1,0 +1,133 @@
+# Reference implementation — Agent Script (Agentforce Agent Builder DSL)
+#
+# Cleaned copy of the working agent from this project. Replace <AGENT_API_NAME>,
+# <AGENT_USER_USERNAME> and <APEX_CLASS_NAME> with your own names, save as
+# force-app/main/default/aiAuthoringBundles/<AGENT_API_NAME>/<AGENT_API_NAME>.agent
+# See ../../00-overview.md for the placeholder legend and
+# ../../02-agent-script-guide.md for line-by-line explanation.
+
+system:
+	instructions: "You are a service assistant for authenticated web chat users. Help users with their open Salesforce Cases. When a tool result is provided in the prompt, echo it VERBATIM. Never fabricate case numbers, subjects, or statuses."
+	messages:
+		welcome: "Hi, I can help with your open support cases."
+		error: "Sorry, something went wrong while checking your cases."
+
+config:
+	developer_name: "<AGENT_API_NAME>"
+	default_agent_user: "<AGENT_USER_USERNAME>"
+	agent_label: "<Agent display label>"
+	description: "Service agent used to validate Enhanced Chat v2 SSO and user verification."
+
+variables:
+	# Linked variables — populated at runtime by the messaging platform.
+	# In `sf agent preview` there is NO MessagingSession, so these arrive as
+	# None. The `contact_identifier` mutable below carries the actual value
+	# we pass to Apex and includes a preview-safe fallback.
+	ContactId: linked string
+		source: @MessagingEndUser.ContactId
+		description: "Contact id resolved from the authenticated messaging user. Often blank because token verification does not set MessagingEndUser.ContactId; fall back to EndUserId in that case."
+	EndUserId: linked string
+		source: @MessagingSession.MessagingEndUserId
+		description: "Messaging end user id from the active session. Apex resolves this to a Contact via ContactId, the MessagingPlatformKey uid, or the pre-chat Email captured on the MessagingEndUser record."
+	RoutableId: linked string
+		source: @MessagingSession.Id
+		description: "Messaging session id for escalation."
+
+	# Mutable working copy of the identifier we hand to Apex. Default is a
+	# preview-safe test value that <APEX_CLASS_NAME>.resolveContact() knows how
+	# to look up by Email. In live chat the case_lookup subagent overwrites
+	# this from EndUserId / ContactId before invoking the action.
+	contact_identifier: mutable string = "<PREVIEW_TEST_IDENTIFIER>"
+		description: "String passed to <APEX_CLASS_NAME> as contactIdentifier. Contact Id, MessagingEndUser Id, or email — the Apex class handles all three."
+		visibility: "External"
+
+	CaseSummary: mutable string = ""
+		description: "Latest open case summary returned by the Apex action. Populated deterministically before the LLM reasons."
+
+language:
+	default_locale: "en_US"
+	additional_locales: ""
+	all_additional_locales: False
+
+start_agent agent_router:
+	label: "Agent Router"
+	description: "Routes requests to case lookup, greeting handling, or escalation."
+	reasoning:
+		instructions: |
+			Choose the best subagent for the user message.
+			Use case_lookup when the user asks about case status, open issues, support updates, or case numbers — or when the user explicitly asks you to call the get_open_cases tool.
+			Use greeting when the user says hello or asks what you can do.
+			Use escalation when the user asks for a human.
+			Never answer case questions yourself — always transition to case_lookup.
+		actions:
+			go_to_case_lookup: @utils.transition to @subagent.case_lookup
+				description: "Look up the authenticated user's open Salesforce cases."
+			go_to_greeting: @utils.transition to @subagent.greeting
+				description: "Handle greetings and capability questions."
+			go_to_escalation: @utils.transition to @subagent.escalation
+				description: "Escalate to a human service rep."
+
+subagent case_lookup:
+	label: "Case Lookup"
+	description: "Fetches open cases for the authenticated customer contact."
+
+	actions:
+		get_open_cases:
+			description: "Returns up to five open cases for a contact id, MessagingEndUser id, or email."
+			label: "Get My Open Cases"
+			target: "apex://<APEX_CLASS_NAME>"
+			inputs:
+				contactIdentifier: string
+					description: "Contact Id (starts with 003), MessagingEndUser Id (0PA...), or email address."
+					label: "Contact Identifier"
+					is_required: True
+			outputs:
+				casesSummary: string
+					description: "Human-readable summary of the user's open cases, or a diagnostic if the profile could not be matched."
+					label: "Cases Summary"
+					is_displayable: True
+					filter_from_agent: False
+
+	# Deterministic — runs BEFORE the LLM reasoning loop starts. This
+	# guarantees the Apex action is invoked every time case_lookup is
+	# entered, regardless of whether the LLM would have chosen to call it.
+	before_reasoning: ->
+		if @variables.EndUserId is not None:
+			set @variables.contact_identifier = @variables.EndUserId
+		if @variables.ContactId is not None:
+			set @variables.contact_identifier = @variables.ContactId
+
+		run @actions.get_open_cases
+			with contactIdentifier = @variables.contact_identifier
+			set @variables.CaseSummary = @outputs.casesSummary
+
+	reasoning:
+		instructions: |
+			The get_open_cases tool has already been called for this user.
+			Here is the exact result:
+
+			{!@variables.CaseSummary}
+
+			Reply to the user with the text above VERBATIM. Do not rephrase,
+			do not omit case numbers, do not ask what level of detail the
+			user wants, do not call any tool — write the response as direct text.
+
+			If the text above indicates the profile could not be matched or
+			the session is not verified, tell the user that identity mapping
+			failed and ask them to start a new authenticated chat session.
+
+subagent greeting:
+	label: "Greeting"
+	description: "Handles simple greeting or capability questions."
+	reasoning:
+		instructions: |
+			Reply briefly and explain that you can check open support cases for the authenticated user.
+			Do not attempt to look up cases yourself — if the user asks about cases, the router will transition to case_lookup on their next message.
+
+subagent escalation:
+	label: "Escalation"
+	description: "Handles requests from users who want to be transferred to a live human agent."
+	reasoning:
+		instructions: |
+			If the user asks for a human agent, explain that live handoff is being configured and offer to continue by checking case status in this chat.
+			Do not attempt to escalate — the messaging channel escalation route is not wired up yet.

@@ -1,0 +1,27 @@
+<!-- Reference implementation — minimal login page. Cleaned copy of
+     webpage-demo/public/index.html. See ../../03-frontend-guide.md. -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Enhanced Chat v2 SSO Demo</title>
+    <style>
+      body { font-family: Arial, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+      label { display: block; margin-top: 0.75rem; }
+      input { padding: 0.5rem; width: 100%; max-width: 360px; }
+      button { margin-top: 1rem; padding: 0.5rem 1rem; }
+      #status { margin-top: 1rem; color: #1f2937; }
+      .hint { color: #4b5563; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Enhanced Chat v2 SSO Demo</h1>
+    <p class="hint">Demo credentials are defined in <code>server.js</code> (<code>DEMO_USERS</code>).</p>
+    <label>Username <input id="username" placeholder="demo-user-a" /></label>
+    <label>Password <input id="password" type="password" /></label>
+    <button id="loginBtn">Login and Load Chat</button>
+    <div id="status"></div>
+    <script src="./app.js"></script>
+  </body>
+</html>
